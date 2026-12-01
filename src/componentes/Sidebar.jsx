@@ -114,8 +114,7 @@ export default function Sidebar({ aberta, setAberta }) {
               onClick={handleLogout} 
               className="btn-logout-rodape" 
               type="button" 
-              title="Sair da conta"
-            >
+              title="Sair da conta" aria-label="Sair">
               <LogOut size={16} />
             </button>
           </div>
@@ -124,8 +123,7 @@ export default function Sidebar({ aberta, setAberta }) {
             onClick={handleLogout} 
             className="btn-sair-icone" 
             type="button" 
-            title="Sair da conta"
-          >
+            title="Sair da conta" aria-label="Sair">
             <LogOut size={18} />
           </button>
         )}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Workflow, Mail, Lock, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -15,7 +15,6 @@ export default function Login() {
   const [shake, setShake] = useState(false);
   const [carregando, setCarregando] = useState(false);
 
-  // Dispara a animação de tremor e limpa após 500ms
   function dispararShake() {
     setShake(true);
     setTimeout(() => setShake(false), 500);
@@ -28,7 +27,6 @@ export default function Login() {
     const emailLimpo = email.trim();
     const senhaLimpa = senha.trim();
 
-    // 1. Validação local: campos vazios
     if (!emailLimpo || !senhaLimpa) {
       setErro('Informe e-mail e senha.');
       dispararShake();
@@ -38,15 +36,12 @@ export default function Login() {
     setCarregando(true);
 
     try {
-      // 2. Chamada real à API Node.js
       const resposta = await api.post('/auth/login', {
         email: emailLimpo,
         senha: senhaLimpa
       });
 
       const { token, usuario } = resposta.data;
-
-      // Salva no contexto e localStorage
       login(usuario, token);
 
       if (lembrar) {
@@ -55,12 +50,11 @@ export default function Login() {
         localStorage.removeItem('@TaskFlow:lembrarEmail');
       }
 
-      // Redireciona para o Kanban
       navigate('/', { replace: true });
     } catch (err) {
-      // 3. Captura tanto 'erro' quanto 'mensagem' do backend da API
       const mensagemApi =
-        err.response?.data?.erro ||
+        err.response?.data?.erro?.mensagem ||
+        (typeof err.response?.data?.erro === 'string' ? err.response?.data?.erro : null) ||
         err.response?.data?.mensagem ||
         'Credenciais inválidas';
 
@@ -74,7 +68,6 @@ export default function Login() {
   return (
     <div className="login-tela">
       <form onSubmit={handleLogin} className={`login-caixa ${shake ? 'shake' : ''}`}>
-        {/* Topo / Logo */}
         <div className="login-topo">
           <div className="login-logo-icone">
             <Workflow size={28} />
@@ -83,7 +76,6 @@ export default function Login() {
           <p>Entre para gerenciar suas tarefas</p>
         </div>
 
-        {/* Formulário */}
         <div className="login-corpo">
           <div className="campo-grupo">
             <label htmlFor="email">E-mail</label>
@@ -92,7 +84,7 @@ export default function Login() {
               <input
                 id="email"
                 type="email"
-                placeholder="admin@taskflow.com"
+                placeholder="Email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="username"
@@ -107,7 +99,7 @@ export default function Login() {
               <input
                 id="senha"
                 type="password"
-                placeholder="••••"
+                placeholder="Senha"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 autoComplete="current-password"
@@ -115,7 +107,6 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Opção Lembrar */}
           <div className="login-lembrar">
             <label className="checkbox-container">
               <input
@@ -127,7 +118,6 @@ export default function Login() {
             </label>
           </div>
 
-          {/* Mensagem de Erro com estilo garantido */}
           {erro && (
             <div
               className="login-erro"
@@ -140,15 +130,13 @@ export default function Login() {
                 fontSize: '13px',
                 fontWeight: '600',
                 marginBottom: '16px',
-                textAlign: 'center',
-                animation: 'fadeIn 0.2s ease-in-out'
+                textAlign: 'center'
               }}
             >
               {erro}
             </div>
           )}
 
-          {/* Botão Entrar com Spinner */}
           <button type="submit" className="btn-entrar" disabled={carregando}>
             {carregando ? (
               <span className="spinner-box">
@@ -161,7 +149,6 @@ export default function Login() {
           </button>
         </div>
 
-        {/* Rodapé com as credenciais padrão */}
         <div className="login-rodape">
           Acesso de demonstração: <strong>admin@taskflow.com</strong> / senha <strong>1234</strong>
         </div>

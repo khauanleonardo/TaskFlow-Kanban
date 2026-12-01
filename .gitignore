@@ -3,3 +3,19 @@ dist/
 .env
 .DS_Store
 *.log
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+# Usuário dos testes E2E
+e2e/.env
+
+# Playwright E2E
+e2e/.env
+test-results/
+playwright-report/

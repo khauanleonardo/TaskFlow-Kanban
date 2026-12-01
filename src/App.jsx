@@ -44,7 +44,7 @@ export default function App() {
           <main className="conteudo-principal-pagina">
             <Routes>
               <Route path="/login" element={<Login />} />
-              <Route path="/" element={<RotaPrivada><Dashboard /></RotaPrivada>} />
+              <Route path="/" element={<RotaPrivada><Kanban /></RotaPrivada>} />
               <Route path="/dashboard" element={<RotaPrivada><Dashboard /></RotaPrivada>} />
               <Route path="/kanban" element={<RotaPrivada><Kanban /></RotaPrivada>} />
               <Route path="/sobre" element={<RotaPrivada><Sobre /></RotaPrivada>} />

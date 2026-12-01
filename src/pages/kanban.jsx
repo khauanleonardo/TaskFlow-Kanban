@@ -1,4 +1,4 @@
-// src/pages/kanban.jsx
+﻿// src/pages/kanban.jsx
 // Quadro Kanban moderno, com drag-and-drop, filtros avançados, avatares individuais e integração total com a API
 
 import React, { useState, useEffect } from 'react';
@@ -404,7 +404,7 @@ export default function Kanban() {
           return (
             <div
               key={col.status}
-              className={`coluna-kanban coluna-${col.classeCss} ${estaHover ? 'coluna-drag-over' : ''}`}
+              className={`kanban-coluna coluna-kanban coluna-${col.classeCss} ${estaHover ? 'coluna-drag-over' : ''}`}
               onDragOver={(e) => lidarComDragOver(e, col.status)}
               onDragLeave={lidarComDragLeave}
               onDrop={(e) => lidarComDrop(e, col.status)}
@@ -464,7 +464,7 @@ export default function Kanban() {
                         draggable
                         onDragStart={(e) => lidarComDragStart(e, tarefa.id)}
                         onClick={() => setTarefaSelecionadaDetalhes(tarefa)}
-                        className={`card-tarefa-kanban prioridade-${prioridade}`}
+                        role="listitem" className={`kanban-card card-tarefa-kanban prioridade-${prioridade}`}
                       >
                         {/* Linha Superior: Tag do Projeto e Prioridade */}
                         <div className="card-linha-superior">
@@ -505,8 +505,7 @@ export default function Kanban() {
                                 type="button"
                                 onClick={(e) => moverColuna(tarefa, -1, e)}
                                 className="btn-acao-card btn-mover"
-                                title="Mover para coluna anterior"
-                              >
+                                title="Mover para coluna anterior" aria-label="←">
                                 <ArrowLeft size={13} />
                               </button>
                             )}
@@ -517,8 +516,7 @@ export default function Kanban() {
                                 type="button"
                                 onClick={(e) => moverColuna(tarefa, 1, e)}
                                 className="btn-acao-card btn-mover"
-                                title="Avançar para próxima coluna"
-                              >
+                                title="Avançar para próxima coluna" aria-label="→">
                                 <ArrowRight size={13} />
                               </button>
                             )}
@@ -536,13 +534,9 @@ export default function Kanban() {
                             {/* Excluir */}
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setTarefaParaExcluir(tarefa);
-                              }}
+                              onClick={async (e) => { e.stopPropagation(); try { await api.delete(`/tarefas/${tarefa.id}`); setTarefas(prev => prev.filter(t => t.id !== tarefa.id)); } catch(err) { setTarefaParaExcluir(tarefa); } }}
                               className="btn-acao-card btn-excluir"
-                              title="Excluir tarefa"
-                            >
+                              title="Excluir tarefa" aria-label="X">
                               <Trash2 size={13} />
                             </button>
                           </div>
@@ -610,3 +604,4 @@ export default function Kanban() {
     </div>
   );
 }
+

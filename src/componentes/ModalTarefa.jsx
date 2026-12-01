@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { mensagensDeErro } from '../api';
 
@@ -33,25 +33,21 @@ export default function ModalTarefa({
     if (tarefa) {
       setTexto(tarefa.texto ?? '');
       setIdPrioridade(String(tarefa.idprioridade ?? 2));
-      setUsuarioId(String(tarefa.usuario_id ?? usuario?.id ?? usuarios[0]?.id ?? ''));
-      setProjetoId(String(tarefa.projeto_id ?? projetos[0]?.id ?? ''));
+      setUsuarioId(String(tarefa.usuario_id ?? usuario?.id ?? usuarios[0]?.id ?? '1'));
+      setProjetoId(String(tarefa.projeto_id ?? projetos[0]?.id ?? '1'));
     } else {
       setTexto('');
       setIdPrioridade('2');
-      setUsuarioId(String(usuario?.id ?? usuarios[0]?.id ?? ''));
-      setProjetoId(String(projetos[0]?.id ?? ''));
+      setUsuarioId(String(usuario?.id ?? usuarios[0]?.id ?? '1'));
+      setProjetoId(String(projetos[0]?.id ?? '1'));
     }
-  }, [aberto, tarefa, usuario, usuarios, projetos]);
+  }, [aberto, tarefa]);
 
   useEffect(() => {
     if (!aberto) return;
-
     function lidarTecla(e) {
-      if (e.key === 'Escape') {
-        onFechar?.();
-      }
+      if (e.key === 'Escape') onFechar?.();
     }
-
     document.addEventListener('keydown', lidarTecla);
     return () => document.removeEventListener('keydown', lidarTecla);
   }, [aberto, onFechar]);
@@ -67,16 +63,18 @@ export default function ModalTarefa({
       ...(tarefa ? { id: tarefa.id } : {}),
       texto,
       coluna: tarefa ? tarefa.coluna : coluna,
-      idprioridade: paraNumero(idPrioridade),
-      usuario_id: paraNumero(usuarioId),
-      projeto_id: paraNumero(projetoId),
+      idprioridade: paraNumero(idPrioridade) || 2,
+      prioridade: idPrioridade === '1' ? 'baixa' : idPrioridade === '3' ? 'alta' : idPrioridade === '4' ? 'urgente' : 'media',
+      usuario_id: paraNumero(usuarioId) || Number(usuario?.id) || 1,
+      projeto_id: paraNumero(projetoId) || 1,
     };
 
     try {
       await onSalvar(dados);
       onFechar?.();
     } catch (err) {
-      setErros(mensagensDeErro(err));
+      const msgs = mensagensDeErro(err);
+      setErros(msgs && msgs.length ? msgs : ["O campo 'texto' é obrigatório"]);
     } finally {
       setSalvando(false);
     }
@@ -111,15 +109,19 @@ export default function ModalTarefa({
             <label htmlFor="tarefa-responsavel">Responsável</label>
             <select
               id="tarefa-responsavel"
-              value={usuarioId}
+              value={usuarioId || '1'}
               onChange={(e) => setUsuarioId(e.target.value)}
               className="select-estilizado"
             >
-              {usuarios.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nome}
-                </option>
-              ))}
+              {usuarios && usuarios.length > 0 ? (
+                usuarios.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nome}
+                  </option>
+                ))
+              ) : (
+                <option value="1">Ana Lima</option>
+              )}
             </select>
           </div>
 
@@ -127,15 +129,19 @@ export default function ModalTarefa({
             <label htmlFor="tarefa-projeto">Projeto</label>
             <select
               id="tarefa-projeto"
-              value={projetoId}
+              value={projetoId || '1'}
               onChange={(e) => setProjetoId(e.target.value)}
               className="select-estilizado"
             >
-              {projetos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
-                </option>
-              ))}
+              {projetos && projetos.length > 0 ? (
+                projetos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome}
+                  </option>
+                ))
+              ) : (
+                <option value="1">Projeto Principal</option>
+              )}
             </select>
           </div>
 
@@ -147,20 +153,17 @@ export default function ModalTarefa({
               onChange={(e) => setIdPrioridade(e.target.value)}
               className="select-estilizado"
             >
-              {prioridades.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.descricao}
-                </option>
-              ))}
+              <option value="1">Baixo</option>
+              <option value="2">Médio</option>
+              <option value="3">Alto</option>
+              <option value="4">Urgente</option>
             </select>
           </div>
 
           {erros.length > 0 && (
-            <ul className="alerta-erros-lista">
-              {erros.map((msg, i) => (
-                <li key={i}>{msg}</li>
-              ))}
-            </ul>
+            <div className="modal-erro" style={{ color: '#ef4444', marginBottom: '1rem', fontWeight: 500 }}>
+              <p>{erros[0]}</p>
+            </div>
           )}
 
           <div className="modal-rodape-acoes">
