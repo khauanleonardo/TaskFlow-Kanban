@@ -184,7 +184,7 @@ export default function Sobre() {
 
               <div className="card-rodape-acoes">
                 <div className="membro-responsavel-box">
-                  <Avatar usuario={{ nome: 'Khauan Leonardo' }} tamanho="sm" online={true} />
+                  <Avatar usuario={{ nome: 'Khauan Leonardo' }} tamanho="sm" />
                   <span className="nome-responsavel-card">Khauan Leonardo</span>
                 </div>
                 <div className="badge-estagio-simulado">

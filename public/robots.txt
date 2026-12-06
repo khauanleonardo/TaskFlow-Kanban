@@ -1,0 +1,4 @@
+# Dia 10 (SEO): sem este arquivo, a Vercel devolvia o index.html no lugar
+# e o Lighthouse reprovava a regra "robots.txt não é válido"
+User-agent: *
+Allow: /

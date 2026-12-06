@@ -1,63 +1,68 @@
-﻿// src/componentes/Avatar.jsx
-// Componente de avatar individualizado com suporte a foto real, upload e fallback elegante
+// src/componentes/Avatar.jsx
+// Foto redonda de uma pessoa da equipe, com a bolinha verde quando ela está online.
+//
+// - A foto vem de obterFotoUsuario (sempre a mesma para a mesma pessoa).
+// - A bolinha verde aparece sozinha quando a pessoa está online (EquipeContext).
+//   Use online={false} para esconder, ou online={true} para forçar.
 
 import React, { useEffect, useState } from 'react';
-import { extrairIniciais, gerarCorPorNome, obterFotoUsuario } from '../utils/funcionarios';
+import { obterFotoUsuario } from '../utils/funcionarios';
+import { useEquipe } from '../contexts/EquipeContext';
 
-export default function Avatar({ 
-  usuario, 
-  nome, 
-  foto, 
-  tamanho = 'md', 
-  className = '', 
-  online = false, 
-  title 
+export default function Avatar({
+  usuario,
+  nome,
+  foto,
+  tamanho = 'md',
+  className = '',
+  online, // undefined = automático
+  title,
 }) {
-  const dadosUsuario = usuario || { nome: nome || 'Usuário' };
+  const { estaOnline } = useEquipe();
+  const dados = usuario || { nome: nome || 'Usuário' };
+  // Chave estável: só recalcula a foto quando a PESSOA muda
+  const chavePessoa = `${dados.id || ''}|${dados.email || ''}|${nome || dados.nome || ''}|${foto || ''}`;
 
-  const [perfil, setPerfil] = useState(() => {
-    const obtido = obterFotoUsuario(dadosUsuario);
-    return {
-      nome: nome || obtido.nome,
-      url: foto || obtido.url,
-      iniciais: extrairIniciais(nome || obtido.nome),
-      cor: gerarCorPorNome(nome || obtido.nome)
-    };
-  });
+  const calcular = () => {
+    const obtido = obterFotoUsuario({ ...dados, nome: nome || dados.nome });
+    return { ...obtido, url: foto || obtido.url };
+  };
+
+  const [perfil, setPerfil] = useState(calcular);
 
   useEffect(() => {
-    const atualizar = () => {
-      const obtido = obterFotoUsuario(dadosUsuario);
-      setPerfil({
-        nome: nome || obtido.nome,
-        url: foto || obtido.url,
-        iniciais: extrairIniciais(nome || obtido.nome),
-        cor: gerarCorPorNome(nome || obtido.nome)
-      });
-    };
-
+    const atualizar = () => setPerfil(calcular());
     atualizar();
+    // Quando alguém troca a foto, todos os avatares atualizam
     window.addEventListener('taskflow-avatar-atualizado', atualizar);
     return () => window.removeEventListener('taskflow-avatar-atualizado', atualizar);
-  }, [usuario, nome, foto]);
+  }, [chavePessoa]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mostrarOnline = online === undefined ? estaOnline(dados.id) : online;
+  const rotulo = `${perfil.nome}${mostrarOnline ? ' (online agora)' : ''}`;
 
   return (
     <span
       className={`tf-avatar tf-avatar-${tamanho} ${className}`.trim()}
       style={{ '--avatar-bg': perfil.cor }}
-      title={title || perfil.nome}
-      aria-label={`Avatar de ${perfil.nome}`}
+      title={title || rotulo}
+      role="img"
+      aria-label={`Avatar de ${rotulo}`}
     >
-      {perfil.url ? (
-        <img
-          src={perfil.url}
-          alt={`Foto de ${perfil.nome}`}
-          onError={() => setPerfil((p) => ({ ...p, url: null }))}
-        />
-      ) : (
-        <span className="tf-avatar-iniciais">{perfil.iniciais}</span>
-      )}
-      {online && <i className="tf-avatar-online" aria-label="Online" />}
+      {/* Moldura redonda que recorta a foto (a bolinha fica fora dela) */}
+      <span className="tf-avatar-moldura">
+        {perfil.url ? (
+          <img
+            src={perfil.url}
+            alt=""
+            loading="lazy"
+            onError={() => setPerfil((p) => ({ ...p, url: null }))}
+          />
+        ) : (
+          <span className="tf-avatar-iniciais">{perfil.iniciais}</span>
+        )}
+      </span>
+      {mostrarOnline && <i className="tf-avatar-online" aria-hidden="true" />}
     </span>
   );
 }

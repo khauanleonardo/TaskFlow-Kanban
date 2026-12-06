@@ -7,6 +7,10 @@
 //   ← aparece só se existir colunaAnterior
 //   → aparece só se existir colunaProxima
 // editar: duplo clique no texto chama onEditar
+//
+// Dia 10 (acessibilidade): cada botão tem aria-label, o NOME ACESSÍVEL.
+// O leitor de tela fala "botão, Excluir tarefa" em vez de "botão, X",
+// e os testes acham o botão pelo mesmo nome (getByRole).
 
 import styles from './TarefaItem.module.css';
 
@@ -55,6 +59,7 @@ export default function TarefaItem({
             className={styles.btnMover}
             onClick={() => onMover(colunaAnterior)}
             title="Mover para a coluna anterior"
+            aria-label="Mover para coluna anterior"
           >
             ←
           </button>
@@ -64,11 +69,17 @@ export default function TarefaItem({
             className={styles.btnMover}
             onClick={() => onMover(colunaProxima)}
             title="Mover para a próxima coluna"
+            aria-label="Mover para próxima coluna"
           >
             →
           </button>
         )}
-        <button className={styles.btnDeletar} onClick={onDeletar} title="Excluir tarefa">
+        <button
+          className={styles.btnDeletar}
+          onClick={onDeletar}
+          title="Excluir tarefa"
+          aria-label="Excluir tarefa"
+        >
           X
         </button>
       </div>

@@ -1,5 +1,6 @@
-﻿// src/pages/Dashboard.jsx
-// Painel de Visão Geral com KPIs, gráfico de produtividade, atividades e tabela de projetos
+// src/pages/Dashboard.jsx
+// Visão Geral: números das tarefas, gráfico por coluna, equipe (com quem está
+// online) e progresso real de cada projeto. Tudo calculado a partir da API.
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -21,10 +22,12 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import Avatar from '../componentes/Avatar';
-import { MEMBROS_EQUIPE_PADRAO } from '../utils/funcionarios';
+import { useEquipe } from '../contexts/EquipeContext';
+import { cargoPadrao } from '../utils/funcionarios';
 
 export default function Dashboard() {
   const { usuario } = useAuth();
+  const { usuarios, estaOnline, cargoDe } = useEquipe();
   const navigate = useNavigate();
 
   const [tarefas, setTarefas] = useState([]);
@@ -60,45 +63,48 @@ export default function Dashboard() {
   const afazerCount = tarefas.filter(t => t.coluna === 'afazer' || t.coluna === 'todo').length;
   const andamentoCount = tarefas.filter(t => t.coluna === 'andamento' || t.coluna === 'doing').length;
   const concluidoCount = tarefas.filter(t => t.coluna === 'concluido' || t.coluna === 'done').length;
-  const urgentesCount = tarefas.filter(t => 
-    (t.prioridade && t.prioridade.toLowerCase() === 'urgente') ||
-    t.idprioridade === 4 ||
-    t.idprioridade === 3
+  // Urgentes ou de prioridade alta que ainda não foram concluídas
+  const urgentesCount = tarefas.filter(t =>
+    t.coluna !== 'concluido' && (
+      ['urgente', 'alta'].includes(String(t.prioridade || '').toLowerCase()) ||
+      t.idprioridade === 4 ||
+      t.idprioridade === 3
+    )
   ).length;
 
   const taxaConclusao = totalTarefas > 0 ? Math.round((concluidoCount / totalTarefas) * 100) : 0;
 
-  // Lista de atividades recentes integrando funcionários
-  const atividadesRecentes = [
-    {
-      id: 1,
-      membro: MEMBROS_EQUIPE_PADRAO[1], // Ana Lima
-      acao: 'concluiu a tarefa',
-      tarefa: tarefas[0]?.texto || 'Otimizar responsividade do Kanban',
-      tempo: 'Há 12 min'
-    },
-    {
-      id: 2,
-      membro: MEMBROS_EQUIPE_PADRAO[2], // Carlos Eduardo
-      acao: 'moveu para Em Andamento',
-      tarefa: tarefas[1]?.texto || 'Configuração das suítes de testes Jest',
-      tempo: 'Há 45 min'
-    },
-    {
-      id: 3,
-      membro: MEMBROS_EQUIPE_PADRAO[0], // Lucas Almeida
-      acao: 'atualizou os protótipos de UX de',
-      tarefa: 'Fluxo de navegação e layout dark',
-      tempo: 'Hoje às 09:15'
-    },
-    {
-      id: 4,
-      membro: MEMBROS_EQUIPE_PADRAO[3], // Mariana Costa
-      acao: 'validou casos de teste em',
-      tarefa: 'Validação de campos e rotas protegidas',
-      tempo: 'Ontem às 17:30'
-    }
-  ];
+  // Equipe: quem está online primeiro, com quantas tarefas abertas cada um tem
+  const equipe = usuarios
+    .map((u) => ({
+      ...u,
+      online: estaOnline(u.id),
+      abertas: tarefas.filter((t) => Number(t.usuario_id) === Number(u.id) && t.coluna !== 'concluido').length,
+    }))
+    .sort((a, b) => Number(b.online) - Number(a.online) || b.abertas - a.abertas || a.nome.localeCompare(b.nome));
+  const onlineAgora = equipe.filter((m) => m.online).length;
+
+  // Progresso real de cada projeto (concluídas / total de tarefas do projeto)
+  const resumoProjetos = projetos
+    .map((p) => {
+      const doProjeto = tarefas.filter((t) => Number(t.projeto_id) === Number(p.id));
+      const feitas = doProjeto.filter((t) => t.coluna === 'concluido').length;
+      const idsMembros = [...new Set(doProjeto.map((t) => Number(t.usuario_id)).filter(Boolean))];
+      return {
+        ...p,
+        total: doProjeto.length,
+        progresso: doProjeto.length ? Math.round((feitas / doProjeto.length) * 100) : 0,
+        membros: idsMembros.map((id) => usuarios.find((u) => Number(u.id) === id) || { id, nome: doProjeto.find((t) => Number(t.usuario_id) === id)?.usuario_nome || 'Membro' }),
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+
+  function statusProjeto(p) {
+    if (p.total === 0) return { classe: 'vazio', texto: 'Sem tarefas' };
+    if (p.progresso === 100) return { classe: 'concluido', texto: 'Concluído' };
+    if (p.progresso === 0) return { classe: 'ativo', texto: 'Não iniciado' };
+    return { classe: 'progresso', texto: 'Em andamento' };
+  }
 
   return (
     <div className="dashboard-container">
@@ -106,11 +112,11 @@ export default function Dashboard() {
       <div className="dashboard-cabecalho">
         <div className="saudacao-bloco">
           <span className="badge-sprint-topo">
-            <Sparkles size={13} /> SPRINT EM ANDAMENTO
+            <Sparkles size={13} /> VISÃO GERAL
           </span>
           <h1>Visão Geral da Plataforma</h1>
           <p>
-            Olá, <strong>{usuario?.nome || 'Admin'}</strong>! Acompanhe o fluxo de tarefas, métricas de produtividade e a atuação da equipe em tempo real.
+            Olá, <strong>{usuario?.nome || 'Admin'}</strong>! Acompanhe as tarefas, o progresso dos projetos e quem está online agora.
           </p>
         </div>
 
@@ -171,7 +177,7 @@ export default function Dashboard() {
           </div>
           <div className="valor-kpi-bloco">
             <span className="numero-kpi">{carregando ? '...' : concluidoCount}</span>
-            <span className="tag-kpi-progresso">{taxaConclusao}% da sprint</span>
+            <span className="tag-kpi-progresso">{taxaConclusao}% do total</span>
           </div>
           <span className="subtexto-kpi">Entregas aprovadas e validadas</span>
         </div>
@@ -188,7 +194,7 @@ export default function Dashboard() {
             <span className="numero-kpi">{carregando ? '...' : urgentesCount}</span>
             <span className="tag-kpi-urgente">Prioridade Máxima</span>
           </div>
-          <span className="subtexto-kpi">Demandam foco imediato para liberação</span>
+          <span className="subtexto-kpi">Abertas com prioridade alta ou urgente</span>
         </div>
       </div>
 
@@ -255,38 +261,36 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Atividades Recentes com Fotos da Equipe */}
+        {/* Equipe com status online */}
         <div className="card-painel card-atividades-recentes">
           <div className="cabecalho-painel">
             <div>
-              <h3>Atividades Recentes da Equipe</h3>
-              <p>Histórico de movimentações e entregas em tempo real</p>
+              <h3>Equipe</h3>
+              <p>{onlineAgora === 1 ? '1 pessoa online agora' : `${onlineAgora} pessoas online agora`}</p>
             </div>
           </div>
 
-          <div className="lista-atividades-fluxo">
-            {atividadesRecentes.map((item) => (
-              <div key={item.id} className="item-atividade-fluxo">
-                <Avatar 
-                  usuario={{ nome: item.membro.nome, email: item.membro.email }}
-                  tamanho="sm" 
-                  online={item.membro.online}
-                />
-                <div className="corpo-atividade-fluxo">
-                  <p className="texto-atividade-fluxo">
-                    <strong>{item.membro.nome}</strong> {item.acao}{' '}
-                    <span className="nome-tarefa-destaque">"{item.tarefa}"</span>
-                  </p>
-                  <span className="tempo-atividade-fluxo">{item.tempo}</span>
+          <ul className="lista-equipe">
+            {equipe.length === 0 && <li className="texto-vazio-comentarios">Carregando equipe...</li>}
+            {equipe.map((m) => (
+              <li key={m.id} className="item-equipe">
+                <Avatar usuario={m} tamanho="sm" />
+                <div className="dados-membro-equipe">
+                  <strong>{m.nome}{Number(m.id) === Number(usuario?.id) ? ' (você)' : ''}</strong>
+                  <span>{cargoDe(m.id) || cargoPadrao(m)}</span>
                 </div>
-              </div>
+                <div className="meta-membro-equipe">
+                  <span className={m.online ? 'status-online' : 'status-offline'}>{m.online ? 'Online' : 'Offline'}</span>
+                  <span>{m.abertas === 1 ? '1 tarefa aberta' : `${m.abertas} tarefas abertas`}</span>
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
 
           <div className="rodape-atividades-painel">
-            <button 
-              type="button" 
-              onClick={() => navigate('/kanban')} 
+            <button
+              type="button"
+              onClick={() => navigate('/kanban')}
               className="btn-ver-quadro-completo"
             >
               <span>Ver todas as tarefas no quadro</span>
@@ -302,8 +306,8 @@ export default function Dashboard() {
         <div className="card-painel card-tabela-projetos">
           <div className="cabecalho-painel">
             <div>
-              <h3>Projetos em Execução</h3>
-              <p>Status de avanço e membros alocados em cada iniciativa</p>
+              <h3>Projetos</h3>
+              <p>Progresso calculado pelas tarefas concluídas de cada projeto</p>
             </div>
           </div>
 
@@ -318,87 +322,47 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>
-                    <div className="info-projeto-celula">
-                      <FolderKanban size={16} className="icone-projeto-tabela" />
-                      <div>
-                        <strong>TaskFlow Core & API</strong>
-                        <span>Plataforma Principal</span>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="badge-status-tabela ativo">Em Produção</span>
-                  </td>
-                  <td>
-                    <div className="barra-progresso-projeto">
-                      <div className="progresso-linha" style={{ width: '85%' }}></div>
-                      <span className="porcentagem-texto">85%</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="avatares-sobrepostos">
-                      <Avatar usuario={{ nome: 'Ana Lima' }} tamanho="xs" />
-                      <Avatar usuario={{ nome: 'Carlos Eduardo' }} tamanho="xs" />
-                      <Avatar usuario={{ nome: 'Khauan Leonardo' }} tamanho="xs" />
-                    </div>
-                  </td>
-                </tr>
-
-                <tr>
-                  <td>
-                    <div className="info-projeto-celula">
-                      <FolderKanban size={16} className="icone-projeto-tabela" />
-                      <div>
-                        <strong>Módulo de Autenticação JWT</strong>
-                        <span>Segurança & Sessão</span>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="badge-status-tabela concluido">Concluído</span>
-                  </td>
-                  <td>
-                    <div className="barra-progresso-projeto">
-                      <div className="progresso-linha concluida" style={{ width: '100%' }}></div>
-                      <span className="porcentagem-texto">100%</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="avatares-sobrepostos">
-                      <Avatar usuario={{ nome: 'Carlos Eduardo' }} tamanho="xs" />
-                      <Avatar usuario={{ nome: 'Mariana Costa' }} tamanho="xs" />
-                    </div>
-                  </td>
-                </tr>
-
-                <tr>
-                  <td>
-                    <div className="info-projeto-celula">
-                      <FolderKanban size={16} className="icone-projeto-tabela" />
-                      <div>
-                        <strong>Suíte de Testes Automatizados</strong>
-                        <span>Jest & Cobertura de Código</span>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="badge-status-tabela progresso">30 Testes OK</span>
-                  </td>
-                  <td>
-                    <div className="barra-progresso-projeto">
-                      <div className="progresso-linha" style={{ width: '92%' }}></div>
-                      <span className="porcentagem-texto">92%</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="avatares-sobrepostos">
-                      <Avatar usuario={{ nome: 'Mariana Costa' }} tamanho="xs" />
-                      <Avatar usuario={{ nome: 'Khauan Leonardo' }} tamanho="xs" />
-                    </div>
-                  </td>
-                </tr>
+                {resumoProjetos.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="celula-vazia">{carregando ? 'Carregando projetos...' : 'Nenhum projeto cadastrado.'}</td>
+                  </tr>
+                )}
+                {resumoProjetos.map((p) => {
+                  const status = statusProjeto(p);
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="info-projeto-celula">
+                          <FolderKanban size={16} className="icone-projeto-tabela" />
+                          <div>
+                            <strong>{p.nome}</strong>
+                            <span>{p.total === 1 ? '1 tarefa' : `${p.total} tarefas`}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`badge-status-tabela ${status.classe}`}>{status.texto}</span>
+                      </td>
+                      <td>
+                        <div className="barra-progresso-real" aria-label={`${p.progresso}% concluído`}>
+                          <span className="trilho-progresso-real">
+                            <span style={{ width: `${p.progresso}%` }} />
+                          </span>
+                          <span className="porcentagem-texto">{p.progresso}%</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="avatares-sobrepostos">
+                          {p.membros.slice(0, 4).map((m) => (
+                            <Avatar key={m.id} usuario={m} tamanho="xs" online={false} />
+                          ))}
+                          {p.membros.length > 4 && <span className="mais-membros">+{p.membros.length - 4}</span>}
+                          {p.membros.length === 0 && <span className="porcentagem-texto">Ninguém ainda</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

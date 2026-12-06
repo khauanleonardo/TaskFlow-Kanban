@@ -1,313 +1,389 @@
-﻿// src/componentes/ModalDetalhesTarefa.jsx
-// Modal de detalhes ricos da tarefa: checklist de subtarefas, comentários, membros e prioridade
+// src/componentes/ModalDetalhesTarefa.jsx
+// Modal de DETALHES de uma tarefa (abre ao clicar num card do Kanban).
+//
+// Mostra: coluna e prioridade, título, descrição, responsável (com status online),
+// projeto, checklist de entrega e comentários da equipe.
+// Checklist e comentários são salvos na API (cada tarefa tem os seus);
+// se a API publicada ainda não tiver essas rotas, ficam salvos no navegador.
 
-import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  CheckSquare, 
-  MessageSquare, 
-  Clock, 
-  FolderKanban, 
-  AlertCircle, 
-  Plus, 
-  Trash2, 
-  Send, 
-  Calendar,
-  CheckCircle2,
-  Sparkles,
-  Layers
+import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
+import {
+  X,
+  CheckSquare,
+  MessageSquare,
+  FolderKanban,
+  Plus,
+  Trash2,
+  Send,
+  Pencil,
+  Loader2,
 } from 'lucide-react';
 import Avatar from './Avatar';
 import { useAuth } from '../contexts/AuthContext';
-import { MEMBROS_EQUIPE_PADRAO } from '../utils/funcionarios';
+import { useEquipe } from '../contexts/EquipeContext';
+import { cargoPadrao } from '../utils/funcionarios';
+import { mensagensDeErro } from '../api';
+import {
+  listarChecklist,
+  adicionarItemChecklist,
+  atualizarItemChecklist,
+  removerItemChecklist,
+  listarComentarios,
+  adicionarComentario,
+  removerComentario,
+  tempoRelativo,
+} from '../servicos/extras';
 
-export default function ModalDetalhesTarefa({ 
-  tarefa, 
-  aberto, 
-  aoFechar, 
-  aoAtualizar, 
-  listaPrioridades = [], 
-  listaUsuarios = [], 
-  listaProjetos = [] 
+const NOME_COLUNA = { afazer: 'A Fazer', andamento: 'Em Andamento', concluido: 'Concluído' };
+
+// Mesmas cores do banco, usadas se a tarefa não trouxer a cor da prioridade
+const COR_PRIORIDADE = { baixa: '#41D686', media: '#F6C330', alta: '#FF5065', urgente: '#A855F7' };
+const NOME_PRIORIDADE = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Urgente' };
+
+function chavePrioridade(tarefa) {
+  const bruto = String(tarefa?.prioridade || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (bruto.includes('urg')) return 'urgente';
+  if (bruto.includes('alt')) return 'alta';
+  if (bruto.includes('baix')) return 'baixa';
+  if (bruto) return 'media';
+  return { 1: 'baixa', 2: 'media', 3: 'alta', 4: 'urgente' }[tarefa?.idprioridade] || 'media';
+}
+
+export default function ModalDetalhesTarefa({
+  tarefa,
+  aberto,
+  aoFechar,
+  onEditar,
+  listaPrioridades = [],
+  listaUsuarios = [],
+  listaProjetos = [],
 }) {
+  // Hooks SEMPRE no topo (antes de qualquer return), como manda o React
   const { usuario: usuarioLogado } = useAuth();
+  const { estaOnline, cargoDe } = useEquipe();
+
+  const [itens, setItens] = useState([]);
+  const [comentarios, setComentarios] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [modoLocal, setModoLocal] = useState(false);
+  const [novoItem, setNovoItem] = useState('');
+  const [novoComentario, setNovoComentario] = useState('');
+  const [enviandoComentario, setEnviandoComentario] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const idTarefa = tarefa?.id;
+
+  // Carrega checklist e comentários desta tarefa
+  useEffect(() => {
+    if (!aberto || !idTarefa) return undefined;
+    let ativo = true;
+    setCarregando(true);
+    setErro('');
+
+    Promise.all([listarChecklist(idTarefa), listarComentarios(idTarefa)])
+      .then(([listaItens, resultadoComentarios]) => {
+        if (!ativo) return;
+        setItens(listaItens);
+        setComentarios(resultadoComentarios.itens);
+        setModoLocal(resultadoComentarios.local);
+      })
+      .catch((e) => ativo && setErro(mensagensDeErro(e)[0]))
+      .finally(() => ativo && setCarregando(false));
+
+    return () => {
+      ativo = false;
+    };
+  }, [aberto, idTarefa]);
+
+  // Esc fecha
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const aoTeclar = (e) => e.key === 'Escape' && aoFechar?.();
+    document.addEventListener('keydown', aoTeclar);
+    return () => document.removeEventListener('keydown', aoTeclar);
+  }, [aberto, aoFechar]);
 
   if (!aberto || !tarefa) return null;
 
-  const idTarefa = tarefa.id;
-  const chaveSubtarefas = `taskflow_subtarefas_${idTarefa}`;
-  const chaveComentarios = `taskflow_comentarios_${idTarefa}`;
+  // ---------- dados exibidos ----------
+  const responsavel =
+    listaUsuarios.find((u) => Number(u.id) === Number(tarefa.usuario_id)) ||
+    { id: tarefa.usuario_id, nome: tarefa.usuario_nome || 'Sem responsável' };
+  const projeto = listaProjetos.find((p) => Number(p.id) === Number(tarefa.projeto_id));
+  const nomeProjeto = tarefa.projeto_nome || projeto?.nome || 'Sem projeto';
+  const chavePri = chavePrioridade(tarefa);
+  const prioridadeApi = listaPrioridades.find((p) => Number(p.id) === Number(tarefa.idprioridade));
+  const corPrioridade = tarefa.prioridade_cor || prioridadeApi?.cor || COR_PRIORIDADE[chavePri];
+  const nomePrioridade = prioridadeApi?.nome || NOME_PRIORIDADE[chavePri];
+  const responsavelOnline = estaOnline(responsavel.id);
 
-  // Subtarefas persistidas no localStorage
-  const [subtarefas, setSubtarefas] = useState(() => {
-    try {
-      const salvas = localStorage.getItem(chaveSubtarefas);
-      if (salvas) return JSON.parse(salvas);
-    } catch {}
-    return [
-      { id: 1, texto: 'Analisar requisitos e dependências', concluida: true },
-      { id: 2, texto: 'Implementar lógica e estilização visual', concluida: tarefa.coluna === 'concluido' },
-      { id: 3, texto: 'Executar testes unitários e validações', concluida: tarefa.coluna === 'concluido' }
-    ];
-  });
+  const concluidos = itens.filter((i) => i.concluido).length;
+  const progresso = itens.length ? Math.round((concluidos / itens.length) * 100) : 0;
 
-  const [novoItemTexto, setNovoItemTexto] = useState('');
-
-  // Comentários persistidos no localStorage
-  const [comentarios, setComentarios] = useState(() => {
-    try {
-      const salvos = localStorage.getItem(chaveComentarios);
-      if (salvos) return JSON.parse(salvos);
-    } catch {}
-    return [
-      {
-        id: 1,
-        autor: 'Ana Lima',
-        email: 'ana.lima@taskflow.com',
-        texto: 'Estrutura inicial alinhada com os padrões de acessibilidade e design ágil.',
-        tempo: 'Ontem às 16:45'
-      }
-    ];
-  });
-
-  const [novoComentario, setNovoComentario] = useState('');
-
-  // Salva subtarefas
-  useEffect(() => {
-    try {
-      localStorage.setItem(chaveSubtarefas, JSON.stringify(subtarefas));
-    } catch {}
-  }, [subtarefas, chaveSubtarefas]);
-
-  // Salva comentários
-  useEffect(() => {
-    try {
-      localStorage.setItem(chaveComentarios, JSON.stringify(comentarios));
-    } catch {}
-  }, [comentarios, chaveComentarios]);
-
-  // Cálculo do progresso do checklist
-  const totalSub = subtarefas.length;
-  const concluidasSub = subtarefas.filter(s => s.concluida).length;
-  const porcentagemProgresso = totalSub > 0 ? Math.round((concluidasSub / totalSub) * 100) : 0;
-
-  function toggleSubtarefa(id) {
-    setSubtarefas(subtarefas.map(s => s.id === id ? { ...s, concluida: !s.concluida } : s));
-  }
-
-  function adicionarSubtarefa(e) {
+  // ---------- checklist ----------
+  async function lidarAdicionarItem(e) {
     e.preventDefault();
-    if (!novoItemTexto.trim()) return;
-    const novo = {
-      id: Date.now(),
-      texto: novoItemTexto.trim(),
-      concluida: false
-    };
-    setSubtarefas([...subtarefas, novo]);
-    setNovoItemTexto('');
+    const texto = novoItem.trim();
+    if (!texto) return;
+    setErro('');
+    try {
+      const criado = await adicionarItemChecklist(idTarefa, texto);
+      setItens((lista) => [...lista, criado]);
+      setNovoItem('');
+    } catch (err) {
+      setErro(mensagensDeErro(err)[0]);
+    }
   }
 
-  function removerSubtarefa(id) {
-    setSubtarefas(subtarefas.filter(s => s.id !== id));
+  async function alternarItem(item) {
+    // Atualiza na tela na hora e desfaz se a API falhar
+    setItens((lista) => lista.map((i) => (i.id === item.id ? { ...i, concluido: !i.concluido } : i)));
+    try {
+      await atualizarItemChecklist(idTarefa, item.id, { concluido: !item.concluido });
+    } catch (err) {
+      setItens((lista) => lista.map((i) => (i.id === item.id ? { ...i, concluido: item.concluido } : i)));
+      setErro(mensagensDeErro(err)[0]);
+    }
   }
 
-  function adicionarComentario(e) {
+  async function excluirItem(item) {
+    const anterior = itens;
+    setItens((lista) => lista.filter((i) => i.id !== item.id));
+    try {
+      await removerItemChecklist(idTarefa, item.id);
+    } catch (err) {
+      setItens(anterior);
+      setErro(mensagensDeErro(err)[0]);
+    }
+  }
+
+  // ---------- comentários ----------
+  async function lidarEnviarComentario(e) {
     e.preventDefault();
-    if (!novoComentario.trim()) return;
-    const novo = {
-      id: Date.now(),
-      autor: usuarioLogado?.nome || 'Admin',
-      email: usuarioLogado?.email || 'admin@taskflow.com',
-      texto: novoComentario.trim(),
-      tempo: 'Agora mesmo'
-    };
-    setComentarios([...comentarios, novo]);
-    setNovoComentario('');
+    const texto = novoComentario.trim();
+    if (!texto || enviandoComentario) return;
+    setEnviandoComentario(true);
+    setErro('');
+    try {
+      const criado = await adicionarComentario(idTarefa, texto, usuarioLogado);
+      setComentarios((lista) => [...lista, criado]);
+      setNovoComentario('');
+    } catch (err) {
+      setErro(mensagensDeErro(err)[0]);
+    } finally {
+      setEnviandoComentario(false);
+    }
   }
 
-  // Encontra o usuário responsável
-  const usuarioResp = listaUsuarios.find(u => u.id === tarefa.usuario_id) || {
-    nome: tarefa.usuario_nome || 'Responsável',
-    id: tarefa.usuario_id
-  };
+  async function excluirComentario(comentario) {
+    const anterior = comentarios;
+    setComentarios((lista) => lista.filter((c) => c.id !== comentario.id));
+    try {
+      await removerComentario(idTarefa, comentario.id);
+    } catch (err) {
+      setComentarios(anterior);
+      setErro(mensagensDeErro(err)[0]);
+    }
+  }
 
-  const prioridadeNome = tarefa.refPrioridade?.nome || tarefa.prioridade || 'Média';
-  const colunaNome = tarefa.coluna === 'afazer' ? 'A Fazer' : tarefa.coluna === 'andamento' ? 'Em Andamento' : 'Concluído';
+  return createPortal(
 
-  return (
     <div className="modal-overlay" onClick={aoFechar}>
-      <div 
-        className="modal-content modal-detalhes-tarefa-card" 
+      <div
+        className="modal-content modal-detalhes-tarefa-card"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="titulo-detalhe-tarefa"
       >
-        {/* Cabeçalho */}
+        {/* Topo: coluna, prioridade e ações */}
         <div className="modal-cabecalho-detalhes">
           <div className="topo-detalhes-badges">
             <span className={`badge-coluna-detalhe coluna-${tarefa.coluna}`}>
-              <Layers size={13} /> {colunaNome}
+              {NOME_COLUNA[tarefa.coluna] || tarefa.coluna}
             </span>
-            <span className={`badge-prioridade-detalhe prioridade-${(tarefa.prioridade || 'media').toLowerCase()}`}>
-              <AlertCircle size={13} /> {prioridadeNome}
+            <span className="badge-prioridade-detalhe" style={{ '--cor-prioridade': corPrioridade }}>
+              <span className="bolinha-prioridade" aria-hidden="true" />
+              Prioridade {nomePrioridade}
             </span>
           </div>
-          <button onClick={aoFechar} className="btn-fechar-modal" title="Fechar">
-            <X size={20} />
-          </button>
+          <div className="acoes-topo-detalhe">
+            {onEditar && (
+              <button type="button" className="btn-editar-detalhe" onClick={() => onEditar(tarefa)}>
+                <Pencil size={15} /> Editar
+              </button>
+            )}
+            <button type="button" onClick={aoFechar} className="btn-fechar-modal" aria-label="Fechar detalhes">
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
-        {/* Título da Tarefa */}
+        {/* Título e descrição */}
         <div className="area-titulo-detalhe">
-          <h2>{tarefa.texto || tarefa.titulo || 'Sem título'}</h2>
-          <p className="descricao-detalhe">
-            {tarefa.descricao || 'Nenhuma descrição detalhada informada para esta tarefa. Use o checklist e os comentários abaixo para coordenar a entrega.'}
-          </p>
+          <h2 id="titulo-detalhe-tarefa">{tarefa.texto || tarefa.titulo}</h2>
+          {tarefa.descricao ? (
+            <p className="descricao-detalhe">{tarefa.descricao}</p>
+          ) : (
+            <p className="descricao-detalhe vazia">Sem descrição.</p>
+          )}
         </div>
 
-        {/* Metadados: Responsável, Projeto e Data */}
+        {/* Responsável e projeto */}
         <div className="painel-meta-tarefa">
           <div className="item-meta">
             <span className="rotulo-meta">Responsável</span>
             <div className="valor-meta-usuario">
-              <Avatar usuario={usuarioResp} tamanho="sm" online={true} />
+              <Avatar usuario={responsavel} tamanho="sm" />
               <div className="textos-meta-usuario">
-                <strong>{usuarioResp.nome}</strong>
-                <span>Membro Ativo</span>
+                <strong>{responsavel.nome}</strong>
+                <span className={responsavelOnline ? 'status-online' : 'status-offline'}>
+                  {responsavelOnline ? 'Online agora' : 'Offline'} · {cargoDe(responsavel.id) || cargoPadrao(responsavel)}
+                </span>
               </div>
             </div>
           </div>
 
           <div className="item-meta">
-            <span className="rotulo-meta">Projeto Vinculado</span>
+            <span className="rotulo-meta">Projeto</span>
             <div className="valor-meta-projeto">
-              <FolderKanban size={15} className="icone-meta" />
-              <span>{tarefa.projeto_nome || tarefa.projeto?.nome || 'TaskFlow Core'}</span>
-            </div>
-          </div>
-
-          <div className="item-meta">
-            <span className="rotulo-meta">Criada em</span>
-            <div className="valor-meta-data">
-              <Calendar size={15} className="icone-meta" />
-              <span>{tarefa.criado_em ? new Date(tarefa.criado_em).toLocaleDateString('pt-BR') : 'Hoje'}</span>
+              <FolderKanban size={16} className="icone-meta" />
+              <strong>{nomeProjeto}</strong>
             </div>
           </div>
         </div>
 
-        {/* Seção Checklist / Subtarefas */}
-        <div className="secao-checklist-tarefa">
+        {erro && <div className="alerta-erro-modal" role="alert">{erro}</div>}
+
+        {/* Checklist de entrega */}
+        <section className="secao-checklist-tarefa" aria-labelledby="titulo-checklist">
           <div className="cabecalho-checklist">
-            <div className="titulo-checklist-bloco">
-              <CheckSquare size={17} className="icone-checklist" />
-              <h4>Checklist de Entrega</h4>
-            </div>
+            <CheckSquare size={17} className="icone-checklist" />
+            <h4 id="titulo-checklist">Checklist de entrega</h4>
             <span className="contador-checklist">
-              {concluidasSub} de {totalSub} ({porcentagemProgresso}%)
+              {itens.length ? `${concluidos} de ${itens.length} · ${progresso}%` : 'Nenhum item'}
             </span>
           </div>
 
-          {/* Barra de Progresso */}
-          <div className="barra-progresso-trilho">
-            <div 
-              className="barra-progresso-preenchimento" 
-              style={{ width: `${porcentagemProgresso}%` }}
-            />
-          </div>
+          {itens.length > 0 && (
+            <div className="barra-progresso-trilho" aria-hidden="true">
+              <div className="barra-progresso-preenchimento" style={{ width: `${progresso}%` }} />
+            </div>
+          )}
 
-          {/* Lista de Itens */}
-          <ul className="lista-subtarefas">
-            {subtarefas.map((sub) => (
-              <li key={sub.id} className={`item-subtarefa ${sub.concluida ? 'concluida' : ''}`}>
-                <label className="checkbox-subtarefa-custom">
-                  <input
-                    type="checkbox"
-                    checked={sub.concluida}
-                    onChange={() => toggleSubtarefa(sub.id)}
-                  />
-                  <span className="marcador-check"></span>
-                  <span className="texto-item-subtarefa">{sub.texto}</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => removerSubtarefa(sub.id)}
-                  className="btn-remover-subtarefa"
-                  title="Remover item"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {carregando ? (
+            <p className="texto-carregando"><Loader2 size={15} className="girando" /> Carregando...</p>
+          ) : (
+            <ul className="lista-subtarefas">
+              {itens.map((item) => (
+                <li key={item.id} className={`item-subtarefa ${item.concluido ? 'concluida' : ''}`}>
+                  <label className="checkbox-subtarefa-custom">
+                    <input type="checkbox" checked={Boolean(item.concluido)} onChange={() => alternarItem(item)} />
+                    <span className="marcador-check" aria-hidden="true" />
+                    <span className="texto-item-subtarefa">{item.texto}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn-remover-subtarefa"
+                    onClick={() => excluirItem(item)}
+                    aria-label={`Remover item ${item.texto}`}
+                    title="Remover item"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
-          {/* Adicionar Subtarefa */}
-          <form onSubmit={adicionarSubtarefa} className="form-adicionar-subtarefa">
+          <form onSubmit={lidarAdicionarItem} className="form-adicionar-subtarefa">
             <input
               type="text"
-              placeholder="+ Adicionar um item de checklist..."
-              value={novoItemTexto}
-              onChange={(e) => setNovoItemTexto(e.target.value)}
+              value={novoItem}
+              onChange={(e) => setNovoItem(e.target.value)}
+              placeholder="Adicionar item ao checklist..."
               className="input-subtarefa"
+              aria-label="Novo item do checklist"
+              maxLength={200}
             />
-            {novoItemTexto.trim() && (
-              <button type="submit" className="btn-salvar-subtarefa">
-                Adicionar
-              </button>
-            )}
+            <button type="submit" className="btn-salvar-subtarefa" disabled={!novoItem.trim()}>
+              <Plus size={15} /> Adicionar
+            </button>
           </form>
-        </div>
+        </section>
 
-        {/* Seção de Comentários */}
-        <div className="secao-comentarios-tarefa">
+        {/* Comentários */}
+        <section className="secao-comentarios-tarefa" aria-labelledby="titulo-comentarios">
           <div className="cabecalho-comentarios">
             <MessageSquare size={17} className="icone-comentarios" />
-            <h4>Comentários da Equipe ({comentarios.length})</h4>
+            <h4 id="titulo-comentarios">Comentários</h4>
+            <span className="contador-checklist">{comentarios.length}</span>
           </div>
+
+          {!carregando && comentarios.length === 0 && (
+            <p className="texto-vazio-comentarios">Ninguém comentou ainda. Seja o primeiro.</p>
+          )}
 
           <div className="lista-comentarios">
-            {comentarios.map((c) => (
-              <div key={c.id} className="item-comentario">
-                <Avatar usuario={{ nome: c.autor, email: c.email }} tamanho="sm" />
-                <div className="balao-comentario">
-                  <div className="topo-comentario">
-                    <strong>{c.autor}</strong>
-                    <span className="tempo-comentario">{c.tempo}</span>
+            {comentarios.map((c) => {
+              const autor = { id: c.usuario_id, nome: c.autor_nome, email: c.autor_email };
+              const meu = Number(c.usuario_id) === Number(usuarioLogado?.id);
+              return (
+                <div key={c.id} className="item-comentario">
+                  <Avatar usuario={autor} tamanho="sm" />
+                  <div className="balao-comentario">
+                    <div className="topo-comentario">
+                      <strong>{c.autor_nome || 'Usuário'}</strong>
+                      <span className="tempo-comentario">{tempoRelativo(c.criado_em)}</span>
+                    </div>
+                    <p className="texto-comentario">{c.texto}</p>
+                    {meu && (
+                      <button type="button" className="btn-excluir-comentario" onClick={() => excluirComentario(c)}>
+                        Excluir
+                      </button>
+                    )}
                   </div>
-                  <p className="texto-comentario">{c.texto}</p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          <form onSubmit={adicionarComentario} className="form-adicionar-comentario">
+          <form onSubmit={lidarEnviarComentario} className="form-adicionar-comentario">
             <Avatar usuario={usuarioLogado} tamanho="sm" />
-            <div className="input-comentario-wrapper">
-              <input
-                type="text"
-                placeholder="Escreva um comentário ou atualização..."
-                value={novoComentario}
-                onChange={(e) => setNovoComentario(e.target.value)}
-                className="input-comentario"
-              />
-              <button 
-                type="submit" 
-                className="btn-enviar-comentario" 
-                disabled={!novoComentario.trim()}
-                title="Enviar comentário"
-              >
-                <Send size={15} />
-              </button>
-            </div>
+            <input
+              type="text"
+              value={novoComentario}
+              onChange={(e) => setNovoComentario(e.target.value)}
+              placeholder="Escreva um comentário..."
+              className="input-comentario"
+              aria-label="Novo comentário"
+              maxLength={1000}
+            />
+            <button
+              type="submit"
+              className="btn-enviar-comentario"
+              disabled={!novoComentario.trim() || enviandoComentario}
+              aria-label="Enviar comentário"
+            >
+              <Send size={15} />
+            </button>
           </form>
-        </div>
 
-        {/* Rodapé do Modal */}
+          {modoLocal && (
+            <p className="nota-modo-local">
+              Checklist e comentários estão salvos só neste navegador até a API nova ser publicada.
+            </p>
+          )}
+        </section>
+
         <div className="modal-rodape-detalhes">
           <button type="button" onClick={aoFechar} className="btn-fechar-detalhe">
-            Fechar Detalhes
+            Fechar
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

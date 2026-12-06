@@ -23,7 +23,8 @@ test('ciclo de vida de uma tarefa: criar, mover e excluir', async ({ page }) => 
   // CT-01 · criar e conferir que ficou no banco (F5)
   await page.getByTitle('Nova tarefa em A Fazer').click();
   await page.getByLabel('Tarefa').fill(nome);
-  await page.getByLabel('Prioridade').selectOption('Alto');
+  // A prioridade agora é escolhida nos botões com a bolinha de cor
+  await page.getByRole('radio', { name: 'Alta', exact: true }).check();
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(coluna(page, 'A Fazer').getByText(nome)).toBeVisible();
   await page.reload();
@@ -31,11 +32,13 @@ test('ciclo de vida de uma tarefa: criar, mover e excluir', async ({ page }) => 
 
   // CT-03 · mover para Em Andamento
   const card = page.getByRole('listitem').filter({ hasText: nome });
-  await card.getByRole('button', { name: '→' }).click();
+  await card.getByRole('button', { name: 'Mover para próxima coluna' }).click();
   await expect(coluna(page, 'Em Andamento').getByText(nome)).toBeVisible();
 
   // CT-04 · excluir e conferir depois do F5
-  await card.getByRole('button', { name: 'X' }).click();
+  await card.getByRole('button', { name: 'Excluir tarefa' }).click();
+  // Dia 10: agora o TaskFlow pede confirmação antes de excluir
+  await page.getByRole('button', { name: 'Sim, Excluir' }).click();
   await expect(page.getByText(nome)).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(nome)).toHaveCount(0);

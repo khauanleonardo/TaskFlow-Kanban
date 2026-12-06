@@ -1,4 +1,4 @@
-﻿// src/componentes/Sidebar.jsx
+// src/componentes/Sidebar.jsx
 // Barra lateral de navegação retrátil, moderna e responsiva
 
 import React from 'react';
@@ -49,6 +49,7 @@ export default function Sidebar({ aberta, setAberta }) {
               onClick={() => setAberta(false)}
               className="btn-toggle-sidebar"
               title="Recolher menu lateral"
+              aria-label="Recolher menu lateral"
               type="button"
             >
               <PanelLeftClose size={18} />
@@ -60,6 +61,7 @@ export default function Sidebar({ aberta, setAberta }) {
               onClick={() => setAberta(true)}
               className="btn-toggle-sidebar centralizado"
               title="Expandir menu lateral"
+              aria-label="Expandir menu lateral"
               type="button"
             >
               <PanelLeftOpen size={20} />
@@ -70,8 +72,7 @@ export default function Sidebar({ aberta, setAberta }) {
         {/* Links de Navegação */}
         <nav className="nav-links">
           <NavLink
-            to="/"
-            end
+            to="/dashboard"
             className={({ isActive }) => `link-item ${isActive ? 'ativo' : ''} ${!aberta ? 'link-centralizado' : ''}`}
             title="Visão Geral & Dashboard"
           >
@@ -105,7 +106,7 @@ export default function Sidebar({ aberta, setAberta }) {
       <div className="sidebar-rodape">
         {aberta ? (
           <div className="usuario-bloco-rodape">
-            <Avatar usuario={usuario} tamanho="sm" online={true} />
+            <Avatar usuario={usuario} tamanho="sm" />
             <div className="dados-usuario-rodape">
               <span className="nome-rodape">{usuario?.nome || 'Admin'}</span>
               <span className="email-rodape">{usuario?.email || 'admin@taskflow.com'}</span>

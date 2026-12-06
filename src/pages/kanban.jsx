@@ -1,6 +1,8 @@
-﻿// src/pages/kanban.jsx
-// Quadro Kanban moderno, com drag-and-drop, filtros avançados, avatares individuais e integração total com a API
+// src/pages/kanban.jsx
+// Quadro Kanban: colunas com drag-and-drop, filtros, busca (ligada à lupa da
+// barra superior), avatares com status online e integração total com a API.
 
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect } from 'react';
 import api, { mensagensDeErro } from '../api';
 import { useAuth } from '../contexts/AuthContext';
@@ -29,6 +31,7 @@ import Avatar from '../componentes/Avatar';
 import ModalDetalhesTarefa from '../componentes/ModalDetalhesTarefa';
 import ModalTarefa from '../componentes/ModalTarefa';
 import { MEMBROS_EQUIPE_PADRAO } from '../utils/funcionarios';
+import { registrarAlteracaoPropria } from '../contexts/NotificacoesContext';
 
 function paraNumero(valor) {
   return valor !== '' && valor !== null && valor !== undefined ? Number(valor) : null;
@@ -43,6 +46,9 @@ function obterMensagensSeguras(e) {
   if (dados?.mensagem) return [dados.mensagem];
   return ['Ocorreu um erro na requisição.'];
 }
+
+// Nome bonito de cada prioridade no card (a cor vem do CSS: badge-<prioridade>)
+const ROTULO_PRIORIDADE = { urgente: 'URGENTE', alta: 'ALTA', media: 'MÉDIA', baixa: 'BAIXA' };
 
 const CONFIG_COLUNAS = [
   {
@@ -74,8 +80,10 @@ const CONFIG_COLUNAS = [
   }
 ];
 
-export default function Kanban() {
-  const { usuario } = useAuth();
+// buscaGlobal/setBuscaGlobal vêm do App: a lupa da barra superior e o filtro
+// daqui de baixo são o MESMO campo (digitar em um aparece no outro).
+export default function Kanban({ buscaGlobal, setBuscaGlobal } = {}) {
+  useAuth();
 
   // Dados da API
   const [tarefas, setTarefas] = useState([]);
@@ -87,8 +95,10 @@ export default function Kanban() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
 
-  // Filtros
-  const [busca, setBusca] = useState('');
+  // Filtros (a busca usa a do App quando existe; senão, uma local)
+  const [buscaLocal, setBuscaLocal] = useState('');
+  const busca = buscaGlobal !== undefined ? buscaGlobal : buscaLocal;
+  const setBusca = setBuscaGlobal || setBuscaLocal;
   const [filtroPrioridade, setFiltroPrioridade] = useState('todas');
   const [filtroUsuario, setFiltroUsuario] = useState('todos');
 
@@ -109,6 +119,27 @@ export default function Kanban() {
   useEffect(() => {
     carregarTudo();
   }, []);
+
+  // Abre o detalhe de uma tarefa pedida por uma notificação
+  // (pelo endereço /kanban?tarefa=ID ou pelo evento 'taskflow-abrir-tarefa')
+  useEffect(() => {
+    if (carregando || tarefas.length === 0) return undefined;
+
+    function abrirPorId(id) {
+      const alvo = tarefas.find((t) => String(t.id) === String(id));
+      if (alvo) setTarefaSelecionadaDetalhes(alvo);
+    }
+
+    const idNaUrl = new URLSearchParams(window.location.search).get('tarefa');
+    if (idNaUrl) {
+      abrirPorId(idNaUrl);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+
+    const aoPedir = (e) => abrirPorId(e.detail);
+    window.addEventListener('taskflow-abrir-tarefa', aoPedir);
+    return () => window.removeEventListener('taskflow-abrir-tarefa', aoPedir);
+  }, [carregando, tarefas]);
 
   async function carregarTudo() {
     setCarregando(true);
@@ -161,11 +192,13 @@ export default function Kanban() {
 
   // Mapeamento de prioridades
   function obterPrioridadeNormalizada(tarefa) {
+    // Tira acentos: "Média" -> "media"
+    const semAcento = (txt) => String(txt).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (tarefa.refPrioridade?.nome) {
-      return tarefa.refPrioridade.nome.toLowerCase();
+      return semAcento(tarefa.refPrioridade.nome);
     }
     if (tarefa.prioridade) {
-      return tarefa.prioridade.toLowerCase();
+      return semAcento(tarefa.prioridade);
     }
     if (tarefa.idprioridade === 4) return 'urgente';
     if (tarefa.idprioridade === 3) return 'alta';
@@ -201,10 +234,12 @@ export default function Kanban() {
       const resp = await api.put(`/tarefas/${id}`, payload);
       const atualizada = resp?.data || { ...tarefaEmEdicao, ...payload };
       setTarefas((lista) => lista.map((t) => (t.id === id ? atualizada : t)));
+      registrarAlteracaoPropria({ id, ...atualizada });
     } else {
       const resp = await api.post('/tarefas', dados);
       const criada = resp?.data || { ...payload, id: Date.now() };
       setTarefas((lista) => [...lista, criada]);
+      registrarAlteracaoPropria(criada);
     }
   }
 
@@ -215,6 +250,7 @@ export default function Kanban() {
     try {
       await api.delete(`/tarefas/${tarefaParaExcluir.id}`);
       setTarefas(tarefas.filter(t => t.id !== tarefaParaExcluir.id));
+      registrarAlteracaoPropria(tarefaParaExcluir, { removida: true });
       setTarefaParaExcluir(null);
     } catch (err) {
       alert(obterMensagensSeguras(err).join('\n'));
@@ -235,6 +271,7 @@ export default function Kanban() {
     try {
       await api.put(`/tarefas/${tarefa.id}`, { coluna: novaColuna });
       setTarefas(tarefas.map(t => t.id === tarefa.id ? { ...t, coluna: novaColuna } : t));
+      registrarAlteracaoPropria({ ...tarefa, coluna: novaColuna });
     } catch (err) {
       alert(obterMensagensSeguras(err).join('\n'));
     }
@@ -267,6 +304,7 @@ export default function Kanban() {
     try {
       await api.put(`/tarefas/${id}`, { coluna: novoStatus });
       setTarefas(tarefas.map(t => t.id === id ? { ...t, coluna: novoStatus } : t));
+      registrarAlteracaoPropria({ ...tarefa, coluna: novoStatus });
     } catch (err) {
       alert(obterMensagensSeguras(err).join('\n'));
     } finally {
@@ -333,13 +371,14 @@ export default function Kanban() {
             <Search size={16} className="icone-busca-filtro" />
             <input
               type="text"
-              placeholder="Filtrar por nome, descrição ou projeto..."
+              placeholder="Filtrar por nome, descrição, responsável ou projeto..."
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               className="input-busca-kanban"
+              aria-label="Filtrar tarefas"
             />
             {busca && (
-              <button onClick={() => setBusca('')} className="btn-limpar-busca" title="Limpar">
+              <button onClick={() => setBusca('')} className="btn-limpar-busca" title="Limpar" aria-label="Limpar filtro">
                 <X size={14} />
               </button>
             )}
@@ -348,15 +387,22 @@ export default function Kanban() {
           {/* Chips de Prioridade */}
           <div className="chips-prioridade-grupo">
             <span className="rotulo-filtro-chips">Prioridade:</span>
-            {['todas', 'urgente', 'alta', 'media', 'baixa'].map((p) => (
+            {[
+              ['todas', 'Todas'],
+              ['urgente', 'Urgente'],
+              ['alta', 'Alta'],
+              ['media', 'Média'],
+              ['baixa', 'Baixa'],
+            ].map(([p, rotulo]) => (
               <button
                 key={p}
                 type="button"
                 className={`chip-filtro ${filtroPrioridade === p ? 'ativo' : ''} chip-${p}`}
                 onClick={() => setFiltroPrioridade(p)}
+                aria-pressed={filtroPrioridade === p}
               >
                 <span className={`ponto-chip ${p}`}></span>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
+                {rotulo}
               </button>
             ))}
           </div>
@@ -368,6 +414,7 @@ export default function Kanban() {
               value={filtroUsuario}
               onChange={(e) => setFiltroUsuario(e.target.value)}
               className="select-filtro-usuario"
+              aria-label="Filtrar por responsável"
             >
               <option value="todos">Todos os Responsáveis</option>
               {listaUsuarios.map((u) => (
@@ -379,6 +426,19 @@ export default function Kanban() {
           </div>
         </div>
       </div>
+
+      {/* Aviso de busca ativa (vinda da lupa de cima ou do filtro) */}
+      {busca.trim() && !carregando && (
+        <div className="aviso-busca-ativa" role="status">
+          <Search size={15} />
+          <span>
+            {tarefasFiltradas.length === 0
+              ? <>Nenhuma tarefa encontrada para <strong>"{busca.trim()}"</strong></>
+              : <>{tarefasFiltradas.length} {tarefasFiltradas.length === 1 ? 'tarefa encontrada' : 'tarefas encontradas'} para <strong>"{busca.trim()}"</strong></>}
+          </span>
+          <button type="button" onClick={() => setBusca('')} className="btn-limpar-aviso">Limpar busca</button>
+        </div>
+      )}
 
       {carregando && (
         <p className="kanban-carregando">Carregando tarefas...</p>
@@ -430,6 +490,7 @@ export default function Kanban() {
                     onClick={() => abrirModalCriacao(col.status)}
                     className="btn-add-tarefa-coluna"
                     title={`Nova tarefa em ${col.titulo}`}
+                    aria-label={`Nova tarefa em ${col.titulo}`}
                   >
                     <Plus size={16} />
                   </button>
@@ -475,7 +536,7 @@ export default function Kanban() {
 
                           <span className={`badge-prioridade-card badge-${prioridade}`}>
                             <span className="ponto-prioridade"></span>
-                            {prioridade.toUpperCase()}
+                            {ROTULO_PRIORIDADE[prioridade] || prioridade.toUpperCase()}
                           </span>
                         </div>
 
@@ -494,7 +555,7 @@ export default function Kanban() {
                         {/* Linha Inferior: Responsável com Avatar e Ações Rápidas */}
                         <div className="card-rodape-acoes">
                           <div className="membro-responsavel-box" title={`Responsável: ${usuarioResp.nome}`}>
-                            <Avatar usuario={usuarioResp} tamanho="sm" online={true} />
+                            <Avatar usuario={usuarioResp} tamanho="sm" />
                             <span className="nome-responsavel-card">{usuarioResp.nome}</span>
                           </div>
 
@@ -505,7 +566,7 @@ export default function Kanban() {
                                 type="button"
                                 onClick={(e) => moverColuna(tarefa, -1, e)}
                                 className="btn-acao-card btn-mover"
-                                title="Mover para coluna anterior" aria-label="←">
+                                title="Mover para coluna anterior" aria-label="Mover para coluna anterior">
                                 <ArrowLeft size={13} />
                               </button>
                             )}
@@ -516,7 +577,7 @@ export default function Kanban() {
                                 type="button"
                                 onClick={(e) => moverColuna(tarefa, 1, e)}
                                 className="btn-acao-card btn-mover"
-                                title="Avançar para próxima coluna" aria-label="→">
+                                title="Avançar para próxima coluna" aria-label="Mover para próxima coluna">
                                 <ArrowRight size={13} />
                               </button>
                             )}
@@ -527,6 +588,7 @@ export default function Kanban() {
                               onClick={(e) => abrirModalEdicao(tarefa, e)}
                               className="btn-acao-card btn-editar"
                               title="Editar tarefa"
+                              aria-label="Editar tarefa"
                             >
                               <Pencil size={13} />
                             </button>
@@ -534,9 +596,11 @@ export default function Kanban() {
                             {/* Excluir */}
                             <button
                               type="button"
-                              onClick={async (e) => { e.stopPropagation(); try { await api.delete(`/tarefas/${tarefa.id}`); setTarefas(prev => prev.filter(t => t.id !== tarefa.id)); } catch(err) { setTarefaParaExcluir(tarefa); } }}
+                              // Dia 10 · Heurística "prevenir erros": excluir não tem volta,
+                              // então primeiro abre o modal de confirmação ("Sim, Excluir")
+                              onClick={(e) => { e.stopPropagation(); setTarefaParaExcluir(tarefa); }}
                               className="btn-acao-card btn-excluir"
-                              title="Excluir tarefa" aria-label="X">
+                              title="Excluir tarefa" aria-label="Excluir tarefa">
                               <Trash2 size={13} />
                             </button>
                           </div>
@@ -565,7 +629,7 @@ export default function Kanban() {
 
 
       {/* Modal de Exclusão */}
-      {tarefaParaExcluir && (
+      {tarefaParaExcluir && createPortal(
         <div className="modal-overlay" onClick={() => setTarefaParaExcluir(null)}>
           <div 
             className="modal-content modal-excluir-box" 
@@ -589,12 +653,15 @@ export default function Kanban() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal Rico de Detalhes da Tarefa */}
       <ModalDetalhesTarefa
+        key={tarefaSelecionadaDetalhes?.id || 'fechado'}
         tarefa={tarefaSelecionadaDetalhes}
+        onEditar={(t) => { setTarefaSelecionadaDetalhes(null); abrirModalEdicao(t); }}
         aberto={Boolean(tarefaSelecionadaDetalhes)}
         aoFechar={() => setTarefaSelecionadaDetalhes(null)}
         listaPrioridades={listaPrioridades}

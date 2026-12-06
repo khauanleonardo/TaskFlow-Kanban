@@ -17,9 +17,9 @@ describe('TarefaItem', () => {
 
   test('no modo lista, não mostra as setas', () => {
     render(<TarefaItem texto="Estudar Vitest" />);
-    const setaEsquerda = screen.queryByRole('button', { name: '←' });
-    const setaDireita = screen.queryByRole('button', { name: '→' });
-    const botaoX = screen.getByRole('button', { name: 'X' });
+    const setaEsquerda = screen.queryByRole('button', { name: 'Mover para coluna anterior' });
+    const setaDireita = screen.queryByRole('button', { name: 'Mover para próxima coluna' });
+    const botaoX = screen.getByRole('button', { name: 'Excluir tarefa' });
     expect(setaEsquerda).not.toBeInTheDocument();
     expect(setaDireita).not.toBeInTheDocument();
     expect(botaoX).toBeInTheDocument();
@@ -33,8 +33,8 @@ describe('TarefaItem', () => {
         colunaProxima="andamento"
       />
     );
-    const setaEsquerda = screen.queryByRole('button', { name: '←' });
-    const setaDireita = screen.getByRole('button', { name: '→' });
+    const setaEsquerda = screen.queryByRole('button', { name: 'Mover para coluna anterior' });
+    const setaDireita = screen.getByRole('button', { name: 'Mover para próxima coluna' });
     expect(setaEsquerda).not.toBeInTheDocument();
     expect(setaDireita).toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe('TarefaItem', () => {
         colunaProxima="andamento"
       />
     );
-    await user.click(screen.getByRole('button', { name: '→' }));
+    await user.click(screen.getByRole('button', { name: 'Mover para próxima coluna' }));
     expect(onMover).toHaveBeenCalledTimes(1);
     expect(onMover).toHaveBeenCalledWith('andamento');
   });
@@ -58,7 +58,7 @@ describe('TarefaItem', () => {
     const user = userEvent.setup();
     const onDeletar = vi.fn();
     render(<TarefaItem texto="Estudar" onDeletar={onDeletar} />);
-    await user.click(screen.getByRole('button', { name: 'X' }));
+    await user.click(screen.getByRole('button', { name: 'Excluir tarefa' }));
     expect(onDeletar).toHaveBeenCalledTimes(1);
   });
 

@@ -1,5 +1,8 @@
 // src/contexts/AuthContext.jsx
+// Guarda quem está logado (usuário + token) e oferece login/logout para o app todo.
+
 import React, { createContext, useContext, useState } from 'react';
+import { avisarOffline } from '../servicos/extras';
 
 const AuthContext = createContext(null);
 
@@ -14,6 +17,7 @@ export function AuthProvider({ children }) {
     }
   });
 
+  // Salva usuário e token depois de um login bem-sucedido
   function login(dadosUsuario, tokenRecebido) {
     setUsuario(dadosUsuario);
     setToken(tokenRecebido);
@@ -23,7 +27,13 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // Sai da conta: avisa a API que ficou offline e limpa a sessão.
+  // As preferências e notificações ficam guardadas para o próximo login.
   function logout() {
+    const tokenAtual = localStorage.getItem('token');
+    if (tokenAtual) {
+      avisarOffline(tokenAtual);
+    }
     setUsuario(null);
     setToken(null);
     localStorage.removeItem('token');

@@ -51,7 +51,8 @@ describe('ModalTarefa', () => {
     expect(screen.getByLabelText('Tarefa')).toHaveValue('');
     expect(screen.getByLabelText('Responsável')).toHaveValue('1');
     expect(screen.getByLabelText('Projeto')).toHaveValue('10');
-    expect(screen.getByLabelText('Prioridade')).toHaveValue('2');
+    // A prioridade agora é um grupo de botões com bolinha de cor
+    expect(screen.getByRole('radio', { name: 'Médio' })).toBeChecked();
   });
 
   test('aberto para editar, vem preenchido', () => {
@@ -99,9 +100,10 @@ describe('ModalTarefa', () => {
     abrirModal({ onSalvar, onFechar, coluna: 'afazer' });
 
     await user.type(screen.getByLabelText('Tarefa'), 'Estudar mocks');
-    await user.selectOptions(screen.getByLabelText('Prioridade'), 'Alto');
+    await user.click(screen.getByRole('radio', { name: 'Alto' }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
 
+    // As opções vêm da lista da API: "Alto" é o id 1 nesta lista de exemplo
     expect(onSalvar).toHaveBeenCalledWith({
       texto: 'Estudar mocks',
       coluna: 'afazer',

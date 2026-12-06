@@ -48,15 +48,17 @@ test.describe('Exercícios do Dia 9', () => {
     const card = page.getByRole('listitem').filter({ hasText: nome });
 
     // Mover para Em Andamento (seta →)
-    await card.getByRole('button', { name: '→' }).click();
+    await card.getByRole('button', { name: 'Mover para próxima coluna' }).click();
     await expect(coluna(page, 'Em Andamento').getByText(nome)).toBeVisible({ timeout: 10000 });
 
     // Voltar para A Fazer (seta ←)
-    await card.getByRole('button', { name: '←' }).click();
+    await card.getByRole('button', { name: 'Mover para coluna anterior' }).click();
     await expect(coluna(page, 'A Fazer').getByText(nome)).toBeVisible({ timeout: 10000 });
 
     // Excluir e conferir (botão X)
-    await card.getByRole('button', { name: 'X' }).click();
+    await card.getByRole('button', { name: 'Excluir tarefa' }).click();
+    // Dia 10: agora o TaskFlow pede confirmação antes de excluir
+    await page.getByRole('button', { name: 'Sim, Excluir' }).click();
     await expect(page.getByText(nome)).toHaveCount(0);
   });
 });

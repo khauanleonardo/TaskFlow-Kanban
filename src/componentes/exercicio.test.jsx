@@ -27,8 +27,8 @@ describe('Exercício · TarefaItem na última coluna', () => {
         colunaAnterior="andamento"
       />
     );
-    expect(screen.getByRole('button', { name: '←' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '→' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mover para coluna anterior' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mover para próxima coluna' })).not.toBeInTheDocument();
   });
 
   // 2
@@ -42,7 +42,7 @@ describe('Exercício · TarefaItem na última coluna', () => {
         colunaAnterior="andamento"
       />
     );
-    await user.click(screen.getByRole('button', { name: '←' }));
+    await user.click(screen.getByRole('button', { name: 'Mover para coluna anterior' }));
     expect(onMover).toHaveBeenCalledTimes(1);
     expect(onMover).toHaveBeenCalledWith('andamento');
   });
@@ -73,7 +73,7 @@ describe('Exercício · ListaTarefas', () => {
         colunaProxima="andamento"
       />
     );
-    const setas = screen.getAllByRole('button', { name: '→' });
+    const setas = screen.getAllByRole('button', { name: 'Mover para próxima coluna' });
     await user.click(setas[0]);
     expect(onMover).toHaveBeenCalledTimes(1);
     expect(onMover).toHaveBeenCalledWith(1, 'andamento');

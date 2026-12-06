@@ -1,0 +1,31 @@
+# Roda os testes do front a cada push e pull request na main
+name: Testes do front
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  testes-front:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v6
+
+      - name: Instalar o Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar as dependências
+        run: npm ci
+
+      - name: Rodar os testes (Vitest)
+        run: npx vitest run
+
+      - name: Gerar a versão de produção (build)
+        run: npm run build
